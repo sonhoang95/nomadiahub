@@ -1,0 +1,185 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Analysis {
+  id                String   @id @default(uuid())
+  address           String
+  propertyData      Json     @map("property_data")
+  yieldCalculations Json     @map("yield_calculations")
+  riskAssessment    Json     @map("risk_assessment")
+  calculatorInputs  Json     @map("calculator_inputs")
+  verdict           String
+  verdictReason     String   @map("verdict_reason")
+  shareId           String   @unique @map("share_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  // Link to design projects
+  designProjects DesignProject[]
+
+  @@index([address])
+  @@map("analyses")
+}
+
+// ============================================
+// Phase 2: Design Studio Models
+// ============================================
+
+model DesignProject {
+  id              String  @id @default(uuid())
+  userId          String? @map("user_id") // For future auth
+  name            String
+  propertyAddress String? @map("property_address")
+
+  // Link to Phase 1 analysis (optional)
+  linkedAnalysisId String?   @map("linked_analysis_id")
+  linkedAnalysis   Analysis? @relation(fields: [linkedAnalysisId], references: [id])
+
+  // Design configuration
+  targetPersona String @map("target_persona") // "travel_nurse", "digital_nomad", "family", "executive"
+  budget        String // "budget", "mid", "luxury"
+  metalFinish   String @default("brushed_nickel") @map("metal_finish") // Consistent fixture finish
+
+  // Project status
+  status String @default("draft") // draft, capturing, generating, reviewing, complete
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  rooms          DesignRoom[]
+  cartItems      ShoppingCartItem[]
+  finishSchedule FinishSchedule?
+
+  @@index([userId])
+  @@index([linkedAnalysisId])
+  @@map("design_projects")
+}
+
+model DesignRoom {
+  id        String        @id @default(uuid())
+  projectId String        @map("project_id")
+  project   DesignProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Room details
+  roomType String @map("room_type") // "living", "bedroom", "kitchen", "bathroom", "office", "dining"
+  name     String // "Primary Bedroom", "Living Room", etc.
+
+  // Estimated dimensions (from photo analysis)
+  widthFt  Float? @map("width_ft")
+  lengthFt Float? @map("length_ft")
+  heightFt Float? @map("height_ft")
+  sqft     Float?
+
+  // Photo storage
+  originalPhotos Json  @default("[]") @map("original_photos") // Array of uploaded photo URLs
+  photoAnalysis  Json? @map("photo_analysis") // AI analysis of room features
+
+  // AI Generated designs
+  renderedImages Json?   @map("rendered_images") // Array of AI-generated design URLs
+  selectedRender Int?    @map("selected_render") // Index of user's preferred render
+  styleNotes     String? @map("style_notes") // AI explanation of design choices
+
+  // Generation status
+  generationStatus String  @default("pending") @map("generation_status") // pending, analyzing, generating, complete, failed
+  generationError  String? @map("generation_error")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  products RoomProduct[]
+
+  @@index([projectId])
+  @@map("design_rooms")
+}
+
+model RoomProduct {
+  id     String     @id @default(uuid())
+  roomId String     @map("room_id")
+  room   DesignRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  // Product details
+  name        String
+  category    String // "furniture", "lighting", "decor", "textiles", "electronics", "appliances"
+  description String?
+  imageUrl    String? @map("image_url")
+
+  // Pricing & purchase info
+  price      Float
+  retailer   String // "amazon", "wayfair", "west_elm", "cb2", "target", "ikea"
+  productUrl String  @map("product_url")
+  sku        String?
+
+  // AI matching metadata
+  aiConfidence Float?  @map("ai_confidence") // 0-1 confidence score
+  coordinates  Json? // Position in rendered image {x, y, width, height}
+  matchReason  String? @map("match_reason") // Why AI selected this product
+
+  // Alternative products
+  alternatives Json? // Array of alternative product options
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  cartItems ShoppingCartItem[]
+
+  @@index([roomId])
+  @@index([retailer])
+  @@map("room_products")
+}
+
+model ShoppingCartItem {
+  id        String        @id @default(uuid())
+  projectId String        @map("project_id")
+  project   DesignProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  productId String        @map("product_id")
+  product   RoomProduct   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  quantity Int     @default(1)
+  notes    String? // User notes about this item
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([projectId, productId])
+  @@index([projectId])
+  @@map("shopping_cart_items")
+}
+
+model FinishSchedule {
+  id        String        @id @default(uuid())
+  projectId String        @unique @map("project_id")
+  project   DesignProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Paint specifications
+  // Array of {room, wall, colorName, colorCode, brand, finish}
+  paintSpecs Json @default("[]") @map("paint_specs")
+
+  // Flooring specifications
+  // Array of {room, material, acRating, sku, pricePerSqft}
+  flooringSpecs Json @default("[]") @map("flooring_specs")
+
+  // Fixture specifications
+  // Array of {room, type, name, finish, sku, brand}
+  fixtureSpecs Json @default("[]") @map("fixture_specs")
+
+  // Overall style guide
+  metalFinish String  @map("metal_finish") // "brushed_gold", "matte_black", "chrome", etc.
+  styleGuide  String? @map("style_guide") // Overall design notes
+
+  // Generated PDF
+  generatedPdfUrl String? @map("generated_pdf_url")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("finish_schedules")
+}
